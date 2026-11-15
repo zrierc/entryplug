@@ -10,5 +10,13 @@
   ];
 
   # needs a video player, so workstation not agents
-  home.packages = [ pkgs.ani-cli ];
+  home.packages = with pkgs; [
+    ani-cli
+    bun
+    nodejs_26
+    rustc
+    cargo
+    nixfmt
+    statix
+  ];
 }
