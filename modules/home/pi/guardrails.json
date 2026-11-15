@@ -27,7 +27,7 @@
       },
       {
         "kind": "directory",
-        "path": "/nix/store"
+        "path": "/nix"
       }
     ]
   }
