@@ -34,6 +34,9 @@
     generic-extlinux-compatible.enable = true;
   };
 
+  # shortcut: nixos-hardware's rpi4 kernel builds raspberrypi/linux from source (no substitute); use the cached nixpkgs kernel instead
+  boot.kernelPackages = pkgs.lib.mkForce pkgs.linuxPackages;
+
   hardware.enableRedistributableFirmware = true;
 
   systemd.defaultUnit = "multi-user.target";

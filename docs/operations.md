@@ -894,3 +894,108 @@ bindings use the absolute path, because they run outside the shell. The CLI only
 subcommands while the app runs; the config gate is
 `aerospace reload-config --dry-run --warnings-as-errors`. Windows AeroSpace misreads as
 dialogs open floating; `alt+shift+space` tiles them again.
+
+## unit-314 (Raspberry Pi 4)
+
+State after the 2026-11-15 deploy. `unit-314`, `aarch64-linux`, profile `agents` (one
+profile per Linux host), `hostName = unit-314`.
+
+### Reachable on port 666 only
+
+`services.openssh.ports = [ 666 ]`, key-only: `PermitRootLogin no`,
+`PasswordAuthentication no`, `PubkeyAuthentication yes`. Port 22 is closed — `ss` lists
+only 666 and `nc -z 22` fails.
+
+```sh
+ssh -p 666 zrie@10.200.10.9
+```
+
+That address is `10.200.10.9/27` on `end0` (wired, NetworkManager). The firewall uses the
+iptables backend (nothing in this repo sets `networking.nftables.enable`; nixpkgs leaves it
+at its default `false`, so `nftables` is not in use and the `nft` binary is absent) and
+accepts tcp/666, udp/5353 (avahi), udp/41641 (tailscale), icmp echo and the trusted `lo`
+and `tailscale0` interfaces, then drops. The verified rules are read with
+`sudo iptables -S`; `sudo ip6tables -S` mirrors it for IPv6.
+
+There is no tailnet path yet. `tailscaled` is active and enabled, but the node reads
+`Logged out.` — not joined, and no `tskey-` exists in `/etc`, `/home/zrie` or this repo.
+Join it with a browser, or with a tagged key:
+
+```sh
+ssh -p 666 zrie@10.200.10.9 'sudo tailscale up'                     # open the printed URL
+ssh -p 666 zrie@10.200.10.9 'sudo tailscale up --auth-key=tskey-…'  # or a tagged key
+```
+
+`--operator=zrie` is applied by a `tailscaled-set` oneshot; if `tailscale` still demands
+sudo, re-run `sudo tailscale set --operator=zrie`.
+
+### Storage
+
+Root is `/dev/mmcblk0p2`, ext4, 30 G: 14 G used, 15 G available (50 %). `/boot` is not a
+separate mount, so extlinux and the kernels live on the root filesystem. The deployed
+closure is 4.4 GiB:
+
+```sh
+nix eval --raw .#nixosConfigurations.unit-314.config.system.build.toplevel
+# /nix/store/dwjl3h3hrxxjj5rkp4k1lj7mc9jsqz2y-nixos-system-unit-314-26.11.20261111.d4f25a3
+```
+
+That path matched `readlink /run/current-system` on the device. `nix.gc` runs daily with
+`--delete-older-than 7d` (`nix-gc.timer`) and `nix.optimise` weekly (`nix-optimise.timer`),
+both enabled. Generations on the device are 5, 6 and 7 (7 current); before this run only 5
+existed. Every option value used above was verified with `nix eval` against this checkout's
+lock rather than inferred from a documentation snapshot: firewall `enable` = true,
+`services.openssh.openFirewall` = true, `services.tailscale.openFirewall` = true,
+`services.tailscale.extraSetFlags` = `["--operator=zrie"]`,
+`services.tailscale.extraUpFlags` = `[]`, `services.tailscale.authKeyFile` = null (so no
+secret path exists), `services.avahi.openFirewall` = true,
+`networking.firewall.trustedInterfaces` = `["tailscale0","lo"]`, `nix.gc` daily with
+`--delete-older-than 7d`, `nix.optimise` weekly.
+
+### Why the kernel is overridden
+
+Running kernel is `6.18.60`, booted from the previous generation — no reboot was
+performed. The kernel installed for the next boot is `6.18.63`, the substituted nixpkgs
+kernel.
+
+`lib/mk-nixos.nix` imports `inputs.nixos-hardware.nixosModules.raspberry-pi-4`, whose
+`raspberry-pi/4/default.nix` `mkDefault`s a `buildLinux` of `raspberrypi/linux` tag
+`stable_20260911` (kernel `6.18.50-stable_20260911`). That derivation is built from source
+and has no substitute, so on this 4-core / 3.7 GiB / no-swap Pi it means a multi-hour
+compile. `modules/nixos/core.nix` therefore forces the cached kernel:
+`boot.kernelPackages = pkgs.lib.mkForce pkgs.linuxPackages;` — `6.18.63`, present on
+cache.nixos.org, and the pre-flight dry-run built zero kernel derivations. The import
+stays, because it also provides `hardware.deviceTree.filter = "bcm2711-rpi-*.dtb"` and the
+`pcie-brcmstb`/`reset-raspberrypi` initrd modules.
+
+### Deploying and rolling back
+
+Edit, copy the tree to the device (`tar`, excluding `.git .design .direnv result ref
+.agents .pi`), then switch:
+
+```sh
+ssh -p 666 zrie@10.200.10.9 'sudo nixos-rebuild switch --flake /home/zrie/entryplug#unit-314'
+```
+
+The switch rewrites `sshd_config`, so sshd restarts during activation. When the port
+itself changes, stage it — `ports = [ 22 666 ]`, switch, verify a **new** connection on
+666, then revert to `[ 666 ]` and switch again — rather than changing it in one shot.
+
+`sudo nixos-rebuild --rollback switch` returns to the previous generation. Generation 7
+(current) listens on 666 only, generation 6 (the staged switch) on 22 and 666, generation 5
+(pre-run) on 22 only — so one rollback from 7 lands on 6 and keeps 666 answering, while a
+second rollback reaches 5, which answers on 22 only. Because `nix.gc` runs daily with
+`--delete-older-than 7d`, generations 6 and 5 are collected once they are old enough, after
+which rollback can only return to a 666 generation; physical recovery is the removable SD
+card. A `serial-getty@ttyS1` login prompt exists, but the kernel command line has no
+`console=` parameter, so no boot-time serial console is provisioned.
+
+### Known defects
+
+1. `home-manager-zrie.service` fails on every switch: `modules/home/pi/default.nix`
+   installs `guardrails.json` into `~/.pi/agent/extensions/` without creating that
+   directory. The system closure still activates, but `systemctl is-system-running`
+   reports `degraded`.
+2. The first boot on kernel `6.18.63` has not been performed or verified.
+3. `/mnt/fwprobe` is an ad-hoc mount of `mmcblk0p1` (vfat) used for probing. It is not
+   declared in `hosts/unit-314-hardware.nix` and does not survive a reboot.
