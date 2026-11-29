@@ -15,6 +15,7 @@
       rsync
       tree
       wget
+      gnupg
     ])
     ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.coreutils-prefixed;
 }
