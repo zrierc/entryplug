@@ -28,6 +28,18 @@
     dates = "weekly";
   };
 
+  # no swap on a 4 GiB Pi: compress RAM instead of OOM-killing the agent gateway
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+  };
+
+  # chatty agent logs; don't let journald eat the SD card
+  services.journald.settings.Journal = {
+    SystemMaxUse = "256M";
+    RuntimeMaxUse = "64M";
+  };
+
   # explicit even though nixos-hardware's raspberry-pi-4 module mkDefaults the same values
   boot.loader = {
     grub.enable = false;
@@ -104,6 +116,8 @@
     isNormalUser = true;
     home = host.home;
     extraGroups = [ "wheel" ];
+    # agent gateways install systemd user units; keep them up without a login
+    linger = true;
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICsTpq50T1yvwnlHcuyPx28wZmlz6NSX+5nzAV/9qRbi zrie@unit-05"
     ];
