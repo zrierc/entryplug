@@ -28,6 +28,10 @@
       {
         "kind": "directory",
         "path": "/nix"
+      },
+      {
+        "kind": "directory",
+        "path": "/nix/store"
       }
     ]
   }
