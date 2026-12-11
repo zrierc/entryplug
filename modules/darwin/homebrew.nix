@@ -44,6 +44,9 @@
       "vlc"
       "audacity"
       "nikitabobko/tap/aerospace"
+      "telegram"
+      "zed"
+
       "microsoft-word"
       "microsoft-excel"
       "microsoft-powerpoint"
