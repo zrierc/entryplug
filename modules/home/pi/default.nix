@@ -41,7 +41,7 @@ in
   # copied, not symlinked: the extension rewrites this file
   home.activation.piGuardrails = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [ ! -e "$HOME/.pi/agent/extensions/guardrails.json" ]; then
-      ${coreutils}/bin/install -m 0644 ${./guardrails.json} \
+      ${coreutils}/bin/install -D -m 0644 ${./guardrails.json} \
         "$HOME/.pi/agent/extensions/guardrails.json"
     fi
   '';
