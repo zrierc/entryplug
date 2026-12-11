@@ -83,8 +83,13 @@
 
     tailscale = {
       enable = true;
-      extraSetFlags = [ "--operator=${host.primaryUser}" ];
       openFirewall = true;
+      useRoutingFeatures = "server";
+      extraSetFlags = [
+        "--operator=${host.primaryUser}"
+        "--advertise-exit-node"
+      ];
+
     };
   };
 
